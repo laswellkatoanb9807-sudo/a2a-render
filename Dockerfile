@@ -26,8 +26,25 @@ RUN set -eux; \
     mkdir -p /opt/spidermonkey /opt/libwebp; \
     dl() { \
       out="$1"; direct="$2"; api="$3"; \
-      curl -fsSL --connect-timeout 15 --max-time 180 --retry 2 --retry-delay 2 -o "$out" "$direct" \
-        || curl -fsSL --connect-timeout 15 --max-time 180 --retry 2 --retry-delay 2 -H "Accept: application/octet-stream" -o "$out" "$api"; \
+      final="$(curl -fsSLI --connect-timeout 15 --max-time 30 -o /dev/null -w '%{url_effective}' "$direct" \
+        || curl -fsSLI --connect-timeout 15 --max-time 30 -H "Accept: application/octet-stream" -o /dev/null -w '%{url_effective}' "$api")"; \
+      size="$(curl -fsSI --connect-timeout 15 --max-time 30 "$final" | awk -F': ' 'tolower($1)=="content-length"{gsub("\r","");print $2}' | tail -n1)"; \
+      if [ -n "$size" ] && [ "$size" -gt 4000000 ]; then \
+        n=8; chunk=$(( (size + n - 1) / n )); pids=""; i=0; \
+        while [ "$i" -lt "$n" ]; do \
+          s=$(( i * chunk )); e=$(( s + chunk - 1 )); [ "$e" -ge "$size" ] && e=$(( size - 1 )); \
+          curl -fsS --connect-timeout 15 --speed-time 30 --speed-limit 4096 --retry 3 --retry-delay 2 \
+            -r "${s}-${e}" -o "${out}.p${i}" "$final" & \
+          pids="$pids $!"; i=$(( i + 1 )); \
+        done; \
+        ok=1; for p in $pids; do wait "$p" || ok=0; done; \
+        if [ "$ok" -eq 1 ]; then \
+          cat "${out}.p0" "${out}.p1" "${out}.p2" "${out}.p3" "${out}.p4" "${out}.p5" "${out}.p6" "${out}.p7" > "$out"; \
+          rm -f "${out}".p*; return 0; \
+        fi; \
+        rm -f "${out}".p*; \
+      fi; \
+      curl -fsSL --connect-timeout 15 --speed-time 30 --speed-limit 4096 --retry 3 --retry-delay 2 -o "$out" "$final"; \
     }; \
     dl /tmp/spidermonkey.tar.gz \
       "https://github.com/Mag1cFall/firefox/releases/download/${SPIDERMONKEY_TAG}/spidermonkey-${SPIDERMONKEY_TAG}-linux-amd64-gnu.tar.gz" \
