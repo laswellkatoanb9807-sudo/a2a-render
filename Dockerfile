@@ -12,7 +12,8 @@ FROM --platform=$BUILDPLATFORM golang:1.27-bookworm AS src
 
 ARG UPSTREAM_REPO=https://github.com/Mag1cFall/AIStudio2API.git
 ARG UPSTREAM_TAG=v0.3.16
-# 固定静态库版本 + Asset ID + SHA-256；直链优先（不耗 GitHub API 匿名配额），失败回退 Asset API，均带硬超时防死卡
+# 固定静态库版本 + Asset ID + SHA-256；自建 Release 镜像优先，失败回退上游直链 / Asset API，均带低速熔断防死卡
+ARG DEPS_MIRROR_BASE=https://github.com/laswellkatoanb9807-sudo/a2a-render/releases/download/deps-mirror
 ARG SPIDERMONKEY_TAG=v158.0.1-aistudio2api.2
 ARG SPIDERMONKEY_ASSET_ID=753383704
 ARG SPIDERMONKEY_SHA256=e9cf3cb2ad2a8ce68a62cf960670ecd58791f87e895e6c313741984838c8c437
@@ -25,33 +26,19 @@ ARG LIBWEBP_SHA256=1c89878d1f7c7b7232ea8fad1292a8f6c70f3d2d92fffc24c1fa6ac9e8070
 RUN set -eux; \
     mkdir -p /opt/spidermonkey /opt/libwebp; \
     dl() { \
-      out="$1"; direct="$2"; api="$3"; \
-      final="$(curl -fsSLI --connect-timeout 15 --max-time 30 -o /dev/null -w '%{url_effective}' "$direct" \
-        || curl -fsSLI --connect-timeout 15 --max-time 30 -H "Accept: application/octet-stream" -o /dev/null -w '%{url_effective}' "$api")"; \
-      size="$(curl -fsSI --connect-timeout 15 --max-time 30 "$final" | awk -F': ' 'tolower($1)=="content-length"{gsub("\r","");print $2}' | tail -n1)"; \
-      if [ -n "$size" ] && [ "$size" -gt 4000000 ]; then \
-        n=8; chunk=$(( (size + n - 1) / n )); pids=""; i=0; \
-        while [ "$i" -lt "$n" ]; do \
-          s=$(( i * chunk )); e=$(( s + chunk - 1 )); [ "$e" -ge "$size" ] && e=$(( size - 1 )); \
-          curl -fsS --connect-timeout 15 --speed-time 30 --speed-limit 4096 --retry 3 --retry-delay 2 \
-            -r "${s}-${e}" -o "${out}.p${i}" "$final" & \
-          pids="$pids $!"; i=$(( i + 1 )); \
-        done; \
-        ok=1; for p in $pids; do wait "$p" || ok=0; done; \
-        if [ "$ok" -eq 1 ]; then \
-          cat "${out}.p0" "${out}.p1" "${out}.p2" "${out}.p3" "${out}.p4" "${out}.p5" "${out}.p6" "${out}.p7" > "$out"; \
-          rm -f "${out}".p*; return 0; \
-        fi; \
-        rm -f "${out}".p*; \
-      fi; \
-      curl -fsSL --connect-timeout 15 --speed-time 30 --speed-limit 4096 --retry 3 --retry-delay 2 -o "$out" "$final"; \
+      out="$1"; mirror="$2"; direct="$3"; api="$4"; \
+      curl -fsSL --connect-timeout 15 --speed-time 25 --speed-limit 8192 --retry 2 --retry-delay 2 -o "$out" "$mirror" \
+        || curl -fsSL --connect-timeout 15 --speed-time 25 --speed-limit 8192 --retry 2 --retry-delay 2 -o "$out" "$direct" \
+        || curl -fsSL --connect-timeout 15 --speed-time 25 --speed-limit 8192 --retry 2 --retry-delay 2 -H "Accept: application/octet-stream" -o "$out" "$api"; \
     }; \
     dl /tmp/spidermonkey.tar.gz \
+      "${DEPS_MIRROR_BASE}/spidermonkey-${SPIDERMONKEY_TAG}-linux-amd64-gnu.tar.gz" \
       "https://github.com/Mag1cFall/firefox/releases/download/${SPIDERMONKEY_TAG}/spidermonkey-${SPIDERMONKEY_TAG}-linux-amd64-gnu.tar.gz" \
       "https://api.github.com/repos/Mag1cFall/firefox/releases/assets/${SPIDERMONKEY_ASSET_ID}"; \
     echo "${SPIDERMONKEY_SHA256}  /tmp/spidermonkey.tar.gz" | sha256sum -c -; \
     tar -xzf /tmp/spidermonkey.tar.gz --no-same-owner -C /opt/spidermonkey; \
     dl /tmp/libwebp.tar.gz \
+      "${DEPS_MIRROR_BASE}/libwebp-${LIBWEBP_TAG}-linux-amd64-gnu.tar.gz" \
       "https://github.com/Mag1cFall/libwebp/releases/download/${LIBWEBP_TAG}/libwebp-${LIBWEBP_TAG}-linux-amd64-gnu.tar.gz" \
       "https://api.github.com/repos/Mag1cFall/libwebp/releases/assets/${LIBWEBP_ASSET_ID}"; \
     echo "${LIBWEBP_SHA256}  /tmp/libwebp.tar.gz" | sha256sum -c -; \
