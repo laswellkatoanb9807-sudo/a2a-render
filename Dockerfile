@@ -12,9 +12,11 @@ FROM --platform=$BUILDPLATFORM golang:1.27-bookworm AS src
 
 ARG UPSTREAM_REPO=https://github.com/Mag1cFall/AIStudio2API.git
 ARG UPSTREAM_TAG=v0.3.16
-# 固定 Release Asset ID + SHA-256；走 GitHub 官方 Asset API，避开 releases/download 的 504 故障
+# 固定静态库版本 + Asset ID + SHA-256；直链优先（不耗 GitHub API 匿名配额），失败回退 Asset API，均带硬超时防死卡
+ARG SPIDERMONKEY_TAG=v158.0.1-aistudio2api.2
 ARG SPIDERMONKEY_ASSET_ID=753383704
 ARG SPIDERMONKEY_SHA256=e9cf3cb2ad2a8ce68a62cf960670ecd58791f87e895e6c313741984838c8c437
+ARG LIBWEBP_TAG=v1.6.0-aistudio2api.1
 ARG LIBWEBP_ASSET_ID=712536926
 ARG LIBWEBP_SHA256=1c89878d1f7c7b7232ea8fad1292a8f6c70f3d2d92fffc24c1fa6ac9e8070c85
 
@@ -22,14 +24,19 @@ ARG LIBWEBP_SHA256=1c89878d1f7c7b7232ea8fad1292a8f6c70f3d2d92fffc24c1fa6ac9e8070
 # 使用 linux-amd64-gnu 配合 bookworm 原生 gcc/g++，避免 Zig 编译 libcxx 在 2GB 构建容器 OOM
 RUN set -eux; \
     mkdir -p /opt/spidermonkey /opt/libwebp; \
-    curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 \
-      -H "Accept: application/octet-stream" \
-      -o /tmp/spidermonkey.tar.gz "https://api.github.com/repos/Mag1cFall/firefox/releases/assets/${SPIDERMONKEY_ASSET_ID}"; \
+    dl() { \
+      out="$1"; direct="$2"; api="$3"; \
+      curl -fsSL --connect-timeout 15 --max-time 180 --retry 2 --retry-delay 2 -o "$out" "$direct" \
+        || curl -fsSL --connect-timeout 15 --max-time 180 --retry 2 --retry-delay 2 -H "Accept: application/octet-stream" -o "$out" "$api"; \
+    }; \
+    dl /tmp/spidermonkey.tar.gz \
+      "https://github.com/Mag1cFall/firefox/releases/download/${SPIDERMONKEY_TAG}/spidermonkey-${SPIDERMONKEY_TAG}-linux-amd64-gnu.tar.gz" \
+      "https://api.github.com/repos/Mag1cFall/firefox/releases/assets/${SPIDERMONKEY_ASSET_ID}"; \
     echo "${SPIDERMONKEY_SHA256}  /tmp/spidermonkey.tar.gz" | sha256sum -c -; \
     tar -xzf /tmp/spidermonkey.tar.gz --no-same-owner -C /opt/spidermonkey; \
-    curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 \
-      -H "Accept: application/octet-stream" \
-      -o /tmp/libwebp.tar.gz "https://api.github.com/repos/Mag1cFall/libwebp/releases/assets/${LIBWEBP_ASSET_ID}"; \
+    dl /tmp/libwebp.tar.gz \
+      "https://github.com/Mag1cFall/libwebp/releases/download/${LIBWEBP_TAG}/libwebp-${LIBWEBP_TAG}-linux-amd64-gnu.tar.gz" \
+      "https://api.github.com/repos/Mag1cFall/libwebp/releases/assets/${LIBWEBP_ASSET_ID}"; \
     echo "${LIBWEBP_SHA256}  /tmp/libwebp.tar.gz" | sha256sum -c -; \
     tar -xzf /tmp/libwebp.tar.gz --no-same-owner -C /opt/libwebp; \
     rm -f /tmp/spidermonkey.tar.gz /tmp/libwebp.tar.gz; \
@@ -104,7 +111,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 ARG CLOUDFLARED_VERSION=2026.10.7
 ARG CLOUDFLARED_SHA256=1f99fb518b83dec2ba8d870a7cc991d82a77e6196295a3d2754ba17ab9f91872
 RUN set -eux; \
-    curl -fsSL -o /usr/local/bin/cloudflared \
+    curl -fsSL --connect-timeout 15 --max-time 120 --retry 3 --retry-delay 2 -o /usr/local/bin/cloudflared \
       "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-amd64"; \
     echo "${CLOUDFLARED_SHA256}  /usr/local/bin/cloudflared" | sha256sum -c -; \
     chmod 0755 /usr/local/bin/cloudflared; \
