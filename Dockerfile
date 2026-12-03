@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1
-# AIStudio2API v0.3.16 + 云端补丁（CRLF + 服务端工具签名保留）· Render 自建镜像
+# AIStudio2API v0.3.17 + 云端补丁（CRLF + 服务端工具签名保留）· Render 自建镜像
 #
-# 设计要点（2026-11-01 定案，2026-11-30 升级 v0.3.16）：
+# 设计要点（2026-11-01 定案，2026-12-03 升级 v0.3.17）：
 #   - 二进制不在仓库里（81MB 太大，GitHub 推大文件必 408）
-#   - 改为构建时从上游源码编译：拉 v0.3.16 → 打 patches/cloud-patches.diff → CGO+SpiderMonkey+libwebp 静态编译
+#   - 改为构建时从上游源码编译：拉 v0.3.17 → 打 patches/cloud-patches.diff → CGO+SpiderMonkey+libwebp 静态编译
 #   - 补丁约 11KB 文本，随仓库同步；上游原生处理普通函数签名，本补丁补 CRLF 归一化并保留 STRIP 下服务端工具的真实签名
 #   - 用 --platform=$BUILDPLATFORM 让编译在原生 amd64 上跑（Render 是 amd64，无模拟开销）
 
@@ -11,7 +11,7 @@
 FROM --platform=$BUILDPLATFORM golang:1.27-bookworm AS src
 
 ARG UPSTREAM_REPO=https://github.com/Mag1cFall/AIStudio2API.git
-ARG UPSTREAM_TAG=v0.3.16
+ARG UPSTREAM_TAG=v0.3.17
 # 固定静态库版本 + Asset ID + SHA-256；自建 Release 镜像优先，失败回退上游直链 / Asset API，均带低速熔断防死卡
 ARG DEPS_MIRROR_BASE=https://github.com/laswellkatoanb9807-sudo/a2a-render/releases/download/deps-mirror
 ARG SPIDERMONKEY_TAG=v158.0.1-aistudio2api.2
