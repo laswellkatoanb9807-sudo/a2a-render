@@ -1,8 +1,8 @@
 diff --git a/internal/aistudio/generate.go b/internal/aistudio/generate.go
-index ec863c2..ccbd7a1 100644
+index 9235061..3513582 100644
 --- a/internal/aistudio/generate.go
 +++ b/internal/aistudio/generate.go
-@@ -781,6 +781,9 @@ func validateGenerateEntry(request GenerateRequest, entry modelEntry) error {
+@@ -776,6 +776,9 @@ func validateGenerateEntry(request GenerateRequest, entry modelEntry) error {
  }
  
  func (c *Client) Generate(ctx context.Context, request GenerateRequest) (<-chan Event, error) {
@@ -85,10 +85,10 @@ index 0000000..41509b1
 +	}
 +}
 diff --git a/internal/aistudio/request.go b/internal/aistudio/request.go
-index e38694a..f3bbb3d 100644
+index 9c55388..2b632b9 100644
 --- a/internal/aistudio/request.go
 +++ b/internal/aistudio/request.go
-@@ -498,7 +498,7 @@ func setPartThoughtSignature(wire []any, signature string) []any {
+@@ -509,7 +509,7 @@ func setPartThoughtSignature(wire []any, signature string) []any {
  	return setWireField(wire, 14, signature)
  }
  
@@ -97,7 +97,7 @@ index e38694a..f3bbb3d 100644
  func stripThoughtSignatures(contents []Content) []Content {
  	stripped := make([]Content, 0, len(contents))
  	for _, content := range contents {
-@@ -507,6 +507,12 @@ func stripThoughtSignatures(contents []Content) []Content {
+@@ -518,6 +518,12 @@ func stripThoughtSignatures(contents []Content) []Content {
  			if !part.payload() {
  				continue
  			}
@@ -111,7 +111,7 @@ index e38694a..f3bbb3d 100644
  			if part.FunctionCall != nil {
  				call := *part.FunctionCall
 diff --git a/internal/aistudio/runtime_native.go b/internal/aistudio/runtime_native.go
-index 0daaeb3..4452a04 100644
+index d661d30..1b7eb90 100644
 --- a/internal/aistudio/runtime_native.go
 +++ b/internal/aistudio/runtime_native.go
 @@ -54,6 +54,16 @@ var ErrProtectedTransport = errors.New("受保护请求网络错误")
@@ -131,7 +131,7 @@ index 0daaeb3..4452a04 100644
  // camoufoxRuntime 是 Camoufox 后端的 workerRuntime，重新载入在同一浏览器中进行
  type camoufoxRuntime struct {
  	*camoufoxnative.Worker
-@@ -397,7 +407,7 @@ func (worker *NativeWorker) SendProtected(ctx context.Context, request Protected
+@@ -410,7 +420,7 @@ func (worker *NativeWorker) SendProtected(ctx context.Context, request Protected
  
  // generate 在页面界面运行 GenerateContent，proof 绑定 request.Prompt 的 SHA-256；页面发出之前以当前界面步骤报告请求阶段，发出后报告等待响应头
  func (worker *NativeWorker) generate(ctx context.Context, generator pageGenerator, request ProtectedRequest) (*RPCResponse, error) {
@@ -141,10 +141,10 @@ index 0daaeb3..4452a04 100644
  	worker.setPhase(WorkerBusy)
  	response, err := generator.Generate(ctx, camoufoxnative.GenerateTurn{
 diff --git a/internal/aistudio/service.go b/internal/aistudio/service.go
-index b89da78..a4fc083 100644
+index 09482b8..eb1e50f 100644
 --- a/internal/aistudio/service.go
 +++ b/internal/aistudio/service.go
-@@ -335,6 +335,21 @@ func (t *WorkerProtectedTransport) DoProtectedTitle(ctx context.Context, request
+@@ -339,6 +339,21 @@ func (t *WorkerProtectedTransport) DoProtectedTitle(ctx context.Context, request
  	return t.doPrepared(ctx, request.Prompt+" "+request.Answer, "", "", AccountSelection{ModelID: request.Model}, rpc)
  }
  
