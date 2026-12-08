@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1
-# AIStudio2API v0.3.17 + 云端补丁（CRLF + 服务端工具签名保留）· Render 自建镜像
+# AIStudio2API v0.3.18 + 云端补丁（CRLF + 服务端工具签名保留）· Render 自建镜像
 #
-# 设计要点（2026-11-01 定案，2026-12-03 升级 v0.3.17）：
+# 设计要点（2026-11-01 定案，2026-12-08 升级 v0.3.18）：
 #   - 二进制不在仓库里（81MB 太大，GitHub 推大文件必 408）
-#   - 改为构建时从上游源码编译：拉 v0.3.17 → 打 patches/cloud-patches.diff → CGO+SpiderMonkey+libwebp 静态编译
+#   - 改为构建时从上游源码编译：拉 v0.3.18 → 打 patches/cloud-patches.diff → CGO+SpiderMonkey+libwebp 静态编译
 #   - 补丁约 11KB 文本，随仓库同步；上游原生处理普通函数签名，本补丁补 CRLF 归一化并保留 STRIP 下服务端工具的真实签名
 #   - 用 --platform=$BUILDPLATFORM 让编译在原生 amd64 上跑（Render 是 amd64，无模拟开销）
 
@@ -11,17 +11,17 @@
 FROM --platform=$BUILDPLATFORM golang:1.27-bookworm AS src
 
 ARG UPSTREAM_REPO=https://github.com/Mag1cFall/AIStudio2API.git
-ARG UPSTREAM_TAG=v0.3.17
+ARG UPSTREAM_TAG=v0.3.18
 # 固定静态库版本 + Asset ID + SHA-256；自建 Release 镜像优先，失败回退上游直链 / Asset API，均带低速熔断防死卡
 ARG DEPS_MIRROR_BASE=https://github.com/laswellkatoanb9807-sudo/a2a-render/releases/download/deps-mirror
-ARG SPIDERMONKEY_TAG=v158.0.1-aistudio2api.2
-ARG SPIDERMONKEY_ASSET_ID=753383704
-ARG SPIDERMONKEY_SHA256=e9cf3cb2ad2a8ce68a62cf960670ecd58791f87e895e6c313741984838c8c437
+ARG SPIDERMONKEY_TAG=v159.0-aistudio2api.3
+ARG SPIDERMONKEY_ASSET_ID=846351829
+ARG SPIDERMONKEY_SHA256=78a1834bd25f8e5e8e67450f0b819c4acfeafab869a08ea02b098b24cb2f71ef
 ARG LIBWEBP_TAG=v1.6.0-aistudio2api.1
 ARG LIBWEBP_ASSET_ID=712536926
 ARG LIBWEBP_SHA256=1c89878d1f7c7b7232ea8fad1292a8f6c70f3d2d92fffc24c1fa6ac9e8070c85
 
-# SpiderMonkey v158.0.1-aistudio2api.2 + libwebp v1.6.0-aistudio2api.1 静态库
+# SpiderMonkey v159.0-aistudio2api.3 + libwebp v1.6.0-aistudio2api.1 静态库
 # 使用 linux-amd64-gnu 配合 bookworm 原生 gcc/g++，避免 Zig 编译 libcxx 在 2GB 构建容器 OOM
 RUN set -eux; \
     mkdir -p /opt/spidermonkey /opt/libwebp; \
@@ -71,7 +71,7 @@ COPY --from=src /src/web/package.json /src/web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY --from=src /src/web/ ./
 # v0.3.0 起前端 6 个 locale 从 ../../../internal/i18n/messages/*.json 取服务端文案翻译表；
-# 少了这一行 npx vp build 必报 6 个 UNRESOLVED_IMPORT（上游自带 Dockerfile 也漏了）
+# 少了这一行 npx vp build 必报 6 个 UNRESOLVED_IMPORT（v0.3.18 前端已不再引用，保留无害）
 COPY --from=src /src/internal/i18n/messages /src/internal/i18n/messages
 RUN npx vp build && test -f /src/internal/webui/dist/index.html
 
