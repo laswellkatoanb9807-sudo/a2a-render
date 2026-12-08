@@ -1,13 +1,13 @@
 # AIStudio2API · Render 新加坡部署仓库
 
-> **现役镜像**：`v0.3.17-cloud`（上游 `5deae85` + 云端双补丁：**CRLF 全链路归一化** + **STRIP 下保留服务端工具真实签名**）。
+> **现役镜像**：`v0.3.18-cloud`（上游 `2fd7e37` + 云端双补丁：**CRLF 全链路归一化** + **STRIP 下保留服务端工具真实签名**）。
 > 本仓库仅放构建材料，**零密钥、零 Cookie、零二进制**；账号经管理 API 导入，落 Render 持久盘 `/var/data/auth/`。
 
 ## 文件清单
 
 | 文件 | 作用 |
 |---|---|
-| `Dockerfile` | Node 22 前端（含跨目录 `internal/i18n/messages`）+ Go 1.27 CGO 现编；SpiderMonkey `v158.0.1-aistudio2api.2` / libwebp `v1.6.0` 走 GitHub Asset API 并验 SHA-256；内置 cloudflared `2026.10.7` |
+| `Dockerfile` | Node 22 前端（含跨目录 `internal/i18n/messages`）+ Go 1.27 CGO 现编；SpiderMonkey `v159.0-aistudio2api.3` / libwebp `v1.6.0` 走 GitHub Asset API 并验 SHA-256；内置 cloudflared `2026.10.7` |
 | `entrypoint.sh` | 确保 `/var/data/{auth,runtime}` 就位并拉起容器内 cloudflared |
 | `render.yaml` | Render Blueprint：Singapore / Starter 0.5c-512MB（配 `GOMEMLIMIT=300MiB`）/ 2GB 盘挂 `/var/data` / 全量环境变量 |
 | `patches/cloud-patches.diff` | CRLF 归一化 + STRIP 服务端工具签名保留（UTF-8 LF，构建时 `git apply` + marker 自检） |
