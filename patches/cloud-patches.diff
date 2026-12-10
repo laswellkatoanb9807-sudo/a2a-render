@@ -1,8 +1,8 @@
 diff --git a/internal/aistudio/generate.go b/internal/aistudio/generate.go
-index 1cd1c60..8e9fa3a 100644
+index e55d3be..a022847 100644
 --- a/internal/aistudio/generate.go
 +++ b/internal/aistudio/generate.go
-@@ -780,6 +780,9 @@ func validateGenerateEntry(request GenerateRequest, entry modelEntry) error {
+@@ -792,6 +792,9 @@ func validateGenerateEntry(request GenerateRequest, entry modelEntry) error {
  }
  
  func (c *Client) Generate(ctx context.Context, request GenerateRequest) (<-chan Event, error) {
@@ -111,7 +111,7 @@ index 9c55388..2b632b9 100644
  			if part.FunctionCall != nil {
  				call := *part.FunctionCall
 diff --git a/internal/aistudio/runtime_native.go b/internal/aistudio/runtime_native.go
-index 117c0d3..3a1d8ec 100644
+index e7caf82..d460c60 100644
 --- a/internal/aistudio/runtime_native.go
 +++ b/internal/aistudio/runtime_native.go
 @@ -54,6 +54,16 @@ var ErrProtectedTransport = errors.New("受保护请求网络错误")
@@ -141,10 +141,10 @@ index 117c0d3..3a1d8ec 100644
  	worker.setPhase(WorkerBusy)
  	response, err := generator.Generate(ctx, camoufoxnative.GenerateTurn{
 diff --git a/internal/aistudio/service.go b/internal/aistudio/service.go
-index d74b60f..ecffa4a 100644
+index 3ee07fb..b5de348 100644
 --- a/internal/aistudio/service.go
 +++ b/internal/aistudio/service.go
-@@ -390,6 +390,21 @@ func (t *WorkerProtectedTransport) DoProtectedTitle(ctx context.Context, request
+@@ -392,6 +392,21 @@ func (t *WorkerProtectedTransport) DoProtectedTitle(ctx context.Context, request
  	return t.doPrepared(ctx, request.Prompt+" "+request.Answer, "", "", AccountSelection{ModelID: request.Model}, rpc)
  }
  
