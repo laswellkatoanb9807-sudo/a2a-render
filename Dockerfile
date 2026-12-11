@@ -1,27 +1,27 @@
 # syntax=docker/dockerfile:1
-# AIStudio2API v0.3.19 + 云端补丁（CRLF + 服务端工具签名保留）· Render 自建镜像
+# AIStudio2API v0.4.0 + 云端补丁（CRLF + 服务端工具签名保留）· Render 自建镜像
 #
-# 设计要点（2026-11-01 定案，2026-12-10 升级 v0.3.19）：
+# 设计要点（2026-11-01 定案，2026-12-11 升级 v0.4.0）：
 #   - 二进制不在仓库里（81MB 太大，GitHub 推大文件必 408）
-#   - 改为构建时从上游源码编译：拉 v0.3.19 → 打 patches/cloud-patches.diff → CGO+SpiderMonkey+libwebp 静态编译
-#   - 补丁约 11KB 文本，随仓库同步；上游原生处理普通函数签名，本补丁补 CRLF 归一化并保留 STRIP 下服务端工具的真实签名
+#   - 改为构建时从上游源码编译：拉 v0.4.0 → 打 patches/cloud-patches.diff → CGO+SpiderMonkey+libwebp 静态编译
+#   - 补丁约 10KB 文本，随仓库同步；上游原生处理普通函数签名，本补丁补 CRLF 归一化并保留 STRIP 下服务端工具的真实签名
 #   - 用 --platform=$BUILDPLATFORM 让编译在原生 amd64 上跑（Render 是 amd64，无模拟开销）
 
 # ---------- 阶段 1：编译底座 + 上游源码 + 云端补丁 ----------
 FROM --platform=$BUILDPLATFORM golang:1.27-bookworm AS src
 
 ARG UPSTREAM_REPO=https://github.com/Mag1cFall/AIStudio2API.git
-ARG UPSTREAM_TAG=v0.3.19
+ARG UPSTREAM_TAG=v0.4.0
 # 固定静态库版本 + Asset ID + SHA-256；自建 Release 镜像优先，失败回退上游直链 / Asset API，均带低速熔断防死卡
 ARG DEPS_MIRROR_BASE=https://github.com/laswellkatoanb9807-sudo/a2a-render/releases/download/deps-mirror
-ARG SPIDERMONKEY_TAG=v159.0-aistudio2api.4
-ARG SPIDERMONKEY_ASSET_ID=855796404
-ARG SPIDERMONKEY_SHA256=85d9b9e7111d4b7b6b2297b7afba6f974c5808e7fa36afd56b5e2f7908e5a5dd
+ARG SPIDERMONKEY_TAG=v159.0-aistudio2api.7
+ARG SPIDERMONKEY_ASSET_ID=863117040
+ARG SPIDERMONKEY_SHA256=f70ce625b5c60de1c3ed1c606f15fbc41611edce84e6cd97019a9cb4151d04e3
 ARG LIBWEBP_TAG=v1.6.0-aistudio2api.1
 ARG LIBWEBP_ASSET_ID=712536926
 ARG LIBWEBP_SHA256=1c89878d1f7c7b7232ea8fad1292a8f6c70f3d2d92fffc24c1fa6ac9e8070c85
 
-# SpiderMonkey v159.0-aistudio2api.4 + libwebp v1.6.0-aistudio2api.1 静态库
+# SpiderMonkey v159.0-aistudio2api.7 + libwebp v1.6.0-aistudio2api.1 静态库
 # 使用 linux-amd64-gnu 配合 bookworm 原生 gcc/g++，避免 Zig 编译 libcxx 在 2GB 构建容器 OOM
 RUN set -eux; \
     mkdir -p /opt/spidermonkey /opt/libwebp; \
@@ -58,8 +58,8 @@ RUN git apply --check /tmp/cloud-patches.diff \
  && git apply /tmp/cloud-patches.diff \
  && grep -c "normalizeGenerateRequestLineEndings" internal/aistudio/generate.go \
  && grep -c "normalizeGenerateRequestLineEndings" internal/aistudio/service.go \
- && grep -c "normalizePromptLineEndings" internal/aistudio/runtime_native.go \
  && grep -c "normalizePromptLineEndings" internal/aistudio/waa.go \
+ && grep -c "proofDigest(request)" internal/aistudio/runtime_native.go \
  && test -f internal/aistudio/lineending_test.go \
  && test -f internal/aistudio/thoughtsig_strip_test.go \
  && grep -c "ToolCall/ToolResponse 必须按上游原样重放" internal/aistudio/request.go
