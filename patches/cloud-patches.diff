@@ -1,8 +1,8 @@
 diff --git a/internal/aistudio/generate.go b/internal/aistudio/generate.go
-index e55d3be..a022847 100644
+index 849000d..29cb6a8 100644
 --- a/internal/aistudio/generate.go
 +++ b/internal/aistudio/generate.go
-@@ -792,6 +792,9 @@ func validateGenerateEntry(request GenerateRequest, entry modelEntry) error {
+@@ -834,6 +834,9 @@ func validateGenerateEntry(request GenerateRequest, entry modelEntry) error {
  }
  
  func (c *Client) Generate(ctx context.Context, request GenerateRequest) (<-chan Event, error) {
@@ -85,19 +85,20 @@ index 0000000..41509b1
 +	}
 +}
 diff --git a/internal/aistudio/request.go b/internal/aistudio/request.go
-index 9c55388..2b632b9 100644
+index ff7a5d4..02f8f7e 100644
 --- a/internal/aistudio/request.go
 +++ b/internal/aistudio/request.go
-@@ -509,7 +509,7 @@ func setPartThoughtSignature(wire []any, signature string) []any {
+@@ -518,8 +518,7 @@ func setPartThoughtSignature(wire []any, signature string) []any {
  	return setWireField(wire, 14, signature)
  }
  
--// stripThoughtSignatures 返回去掉思考签名的对话：只带签名的 Part 删除，其余 Part 与函数调用的签名清空，函数调用发送时带跳过校验的占位签名
+-// stripThoughtSignatures 移除对话中的思考签名：仅含签名的 Part 丢弃，其余清空签名
+-// 清除后的函数调用在 encodePart 时自动补写 skip_thought_signature_validator
 +// stripThoughtSignatures 返回可重放的历史：删除普通历史签名并为函数调用补占位符，保留服务端工具步骤的真实签名
  func stripThoughtSignatures(contents []Content) []Content {
  	stripped := make([]Content, 0, len(contents))
  	for _, content := range contents {
-@@ -518,6 +518,12 @@ func stripThoughtSignatures(contents []Content) []Content {
+@@ -528,6 +527,12 @@ func stripThoughtSignatures(contents []Content) []Content {
  			if !part.payload() {
  				continue
  			}
@@ -110,41 +111,11 @@ index 9c55388..2b632b9 100644
  			part.ThoughtSignature = ""
  			if part.FunctionCall != nil {
  				call := *part.FunctionCall
-diff --git a/internal/aistudio/runtime_native.go b/internal/aistudio/runtime_native.go
-index e7caf82..d460c60 100644
---- a/internal/aistudio/runtime_native.go
-+++ b/internal/aistudio/runtime_native.go
-@@ -54,6 +54,16 @@ var ErrProtectedTransport = errors.New("受保护请求网络错误")
- var _ ProtectedPreparer = (*NativeWorker)(nil)
- var _ ProtocolHeaderProvider = (*NativeWorker)(nil)
- 
-+// normalizePromptLineEndings 把提示词换行归一化为 LF，保证 digest、写入与回读三方一致。
-+// 官网 textarea 按 Firefox 规则把 CRLF 与 CR 归一为 LF；含 \r 的文本与回读值永远对不上。
-+func normalizePromptLineEndings(prompt string) string {
-+	if !strings.Contains(prompt, "\r") {
-+		return prompt
-+	}
-+	prompt = strings.ReplaceAll(prompt, "\r\n", "\n")
-+	return strings.ReplaceAll(prompt, "\r", "\n")
-+}
-+
- // camoufoxRuntime 是 Camoufox 后端的 workerRuntime，重新载入在同一浏览器中进行
- type camoufoxRuntime struct {
- 	*camoufoxnative.Worker
-@@ -415,7 +425,7 @@ func (worker *NativeWorker) SendProtected(ctx context.Context, request Protected
- 
- // generate 在页面界面运行 GenerateContent，proof 绑定 request.Prompt 的 SHA-256；页面发出之前以当前界面步骤报告请求阶段，发出后报告等待响应头
- func (worker *NativeWorker) generate(ctx context.Context, generator pageGenerator, request ProtectedRequest) (*RPCResponse, error) {
--	digest := sha256.Sum256([]byte(request.Prompt))
-+	digest := sha256.Sum256([]byte(normalizePromptLineEndings(request.Prompt)))
- 	result, _ := wireFunctionResult(request.Body)
- 	worker.setPhase(WorkerBusy)
- 	response, err := generator.Generate(ctx, camoufoxnative.GenerateTurn{
 diff --git a/internal/aistudio/service.go b/internal/aistudio/service.go
-index 3ee07fb..b5de348 100644
+index ec56dd0..b173b5c 100644
 --- a/internal/aistudio/service.go
 +++ b/internal/aistudio/service.go
-@@ -392,6 +392,21 @@ func (t *WorkerProtectedTransport) DoProtectedTitle(ctx context.Context, request
+@@ -410,6 +410,21 @@ func (t *WorkerProtectedTransport) DoProtectedTitle(ctx context.Context, request
  	return t.doPrepared(ctx, request.Prompt+" "+request.Answer, "", "", AccountSelection{ModelID: request.Model}, rpc)
  }
  
@@ -163,9 +134,9 @@ index 3ee07fb..b5de348 100644
 +	}
 +}
 +
- func bindingPrompt(request GenerateRequest) (string, error) {
- 	if len(request.Contents) == 0 {
- 		return "", fmt.Errorf("GenerateContent contents 不能为空")
+ // contentsText 返回各 Part 的文本以空格连接，作为写入页面输入框的提示词
+ func contentsText(contents []Content) string {
+ 	values := make([]string, 0)
 diff --git a/internal/aistudio/thoughtsig_strip_test.go b/internal/aistudio/thoughtsig_strip_test.go
 new file mode 100644
 index 0000000..3c5c8f9
@@ -245,10 +216,25 @@ index 0000000..3c5c8f9
 +	}
 +}
 diff --git a/internal/aistudio/waa.go b/internal/aistudio/waa.go
-index 4e18c3d..2c714bc 100644
+index ad06d1d..76df1b4 100644
 --- a/internal/aistudio/waa.go
 +++ b/internal/aistudio/waa.go
-@@ -26,7 +26,7 @@ func proofDigest(request ProtectedRequest) string {
+@@ -28,12 +28,22 @@ type ProtectedRequest struct {
+ 	Meta *GenerateBodyMeta
+ }
+ 
++// normalizePromptLineEndings 把提示词换行归一化为 LF，保证 digest、写入与回读三方一致。
++// 官网 textarea 按 Firefox 规则把 CRLF 与 CR 归一为 LF；含 \r 的文本与回读值永远对不上。
++func normalizePromptLineEndings(prompt string) string {
++	if !strings.Contains(prompt, "\r") {
++		return prompt
++	}
++	prompt = strings.ReplaceAll(prompt, "\r\n", "\n")
++	return strings.ReplaceAll(prompt, "\r", "\n")
++}
++
+ // proofDigest 返回 proof 绑定摘要，优先取 Digest，为空时取 Prompt 的十六进制 SHA-256
+ func proofDigest(request ProtectedRequest) string {
  	if request.Digest != "" {
  		return request.Digest
  	}
@@ -256,4 +242,4 @@ index 4e18c3d..2c714bc 100644
 +	return fmt.Sprintf("%x", sha256.Sum256([]byte(normalizePromptLineEndings(request.Prompt))))
  }
  
- // followUp 是受保护请求发出 Delay 后以相同请求头发出的伴随请求，响应被丢弃
+ // bodyMeta 返回 GenerateContent 请求的轻量元数据：已预填直接返回，仅传 Body 时单遍解析
