@@ -66,6 +66,10 @@ RUN git apply --check /tmp/cloud-patches.diff \
 
 # ---------- 阶段 2：前端产物（独立 Node 22 阶段，与上游 Dockerfile 一致） ----------
 FROM --platform=$BUILDPLATFORM node:22-bookworm-slim AS web
+# Node 22 内置 zlib.zstdCompress(level 19) 压百余个产物时 C++ ZSTD_CCtx 堆至 ~10.8 GiB 触发 Render 8 GiB OOM；
+# 改用系统 zstd -19 CLI（子进程退出即释放、按文件大小自动缩窗口），产物等价且峰值仅 ~1.1 GiB
+RUN apt-get update && apt-get install -y --no-install-recommends zstd \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /src/web
 COPY --from=src /src/web/package.json /src/web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -73,7 +77,19 @@ COPY --from=src /src/web/ ./
 # v0.3.0 起前端 6 个 locale 从 ../../../internal/i18n/messages/*.json 取服务端文案翻译表；
 # 少了这一行 npx vp build 必报 6 个 UNRESOLVED_IMPORT（v0.3.19 前端已不再引用，保留无害）
 COPY --from=src /src/internal/i18n/messages /src/internal/i18n/messages
-RUN npx vp build && test -f /src/internal/webui/dist/index.html
+RUN node -e ' \
+      const fs = require("fs"); \
+      let s = fs.readFileSync("vite.config.ts", "utf8"); \
+      const imp = "import { compression, defineAlgorithm } from \x27vite-plugin-compression2\x27"; \
+      const alg = "algorithms: [defineAlgorithm(\x27zstandard\x27)],"; \
+      if (!s.includes(imp) || !s.includes(alg)) throw new Error("vite.config.ts compression block changed"); \
+      s = s.replace(imp, "import { spawn } from \"node:child_process\"\n" + imp + "\nfunction zstdCli(buf: Uint8Array): Promise<Buffer> { return new Promise((resolve, reject) => { const p = spawn(\"zstd\", [\"-19\", \"-c\", \"-q\"]); const out: Buffer[] = []; let err = \"\"; p.stdout.on(\"data\", (c: Buffer) => out.push(c)); p.stderr.on(\"data\", (c: Buffer) => { err += c.toString() }); p.on(\"error\", reject); p.on(\"close\", (code) => code === 0 ? resolve(Buffer.concat(out)) : reject(new Error(\"zstd exit \" + code + \": \" + err))); p.stdin.end(buf) }) }"); \
+      s = s.replace(alg, "algorithms: [defineAlgorithm(zstdCli)],\n      filename: \"[path][base].zst\",\n      scheduler: { limit: 2, isHighMemory: () => true },"); \
+      fs.writeFileSync("vite.config.ts", s); \
+    ' \
+ && npx vp build \
+ && test -f /src/internal/webui/dist/index.html \
+ && test -f /src/internal/webui/dist/favicon.svg.zst
 
 # ---------- 阶段 3：CGO + SpiderMonkey 编译（与上游 CI checks job 一致） ----------
 FROM src AS build
