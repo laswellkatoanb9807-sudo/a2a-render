@@ -1,8 +1,8 @@
 diff --git a/internal/aistudio/generate.go b/internal/aistudio/generate.go
-index 849000d..29cb6a8 100644
+index 0795a86..a16a555 100644
 --- a/internal/aistudio/generate.go
 +++ b/internal/aistudio/generate.go
-@@ -834,6 +834,9 @@ func validateGenerateEntry(request GenerateRequest, entry modelEntry) error {
+@@ -843,6 +843,9 @@ func validateGenerateEntry(request GenerateRequest, entry modelEntry) error {
  }
  
  func (c *Client) Generate(ctx context.Context, request GenerateRequest) (<-chan Event, error) {
@@ -85,10 +85,10 @@ index 0000000..41509b1
 +	}
 +}
 diff --git a/internal/aistudio/request.go b/internal/aistudio/request.go
-index ff7a5d4..02f8f7e 100644
+index 7a495af..b7aea9c 100644
 --- a/internal/aistudio/request.go
 +++ b/internal/aistudio/request.go
-@@ -518,8 +518,7 @@ func setPartThoughtSignature(wire []any, signature string) []any {
+@@ -523,8 +523,7 @@ func setPartThoughtSignature(wire []any, signature string) []any {
  	return setWireField(wire, 14, signature)
  }
  
@@ -98,7 +98,7 @@ index ff7a5d4..02f8f7e 100644
  func stripThoughtSignatures(contents []Content) []Content {
  	stripped := make([]Content, 0, len(contents))
  	for _, content := range contents {
-@@ -528,6 +527,12 @@ func stripThoughtSignatures(contents []Content) []Content {
+@@ -533,6 +532,12 @@ func stripThoughtSignatures(contents []Content) []Content {
  			if !part.payload() {
  				continue
  			}
@@ -112,10 +112,10 @@ index ff7a5d4..02f8f7e 100644
  			if part.FunctionCall != nil {
  				call := *part.FunctionCall
 diff --git a/internal/aistudio/service.go b/internal/aistudio/service.go
-index ec56dd0..b173b5c 100644
+index aa12b07..76499da 100644
 --- a/internal/aistudio/service.go
 +++ b/internal/aistudio/service.go
-@@ -410,6 +410,21 @@ func (t *WorkerProtectedTransport) DoProtectedTitle(ctx context.Context, request
+@@ -431,6 +431,21 @@ func (t *WorkerProtectedTransport) DoProtectedTitle(ctx context.Context, request
  	return t.doPrepared(ctx, request.Prompt+" "+request.Answer, "", "", AccountSelection{ModelID: request.Model}, rpc)
  }
  
@@ -139,7 +139,7 @@ index ec56dd0..b173b5c 100644
  	values := make([]string, 0)
 diff --git a/internal/aistudio/thoughtsig_strip_test.go b/internal/aistudio/thoughtsig_strip_test.go
 new file mode 100644
-index 0000000..3c5c8f9
+index 0000000..2c27ce3
 --- /dev/null
 +++ b/internal/aistudio/thoughtsig_strip_test.go
 @@ -0,0 +1,72 @@
@@ -177,7 +177,7 @@ index 0000000..3c5c8f9
 +	}
 +
 +	for index, want := range []string{"call-real", "response-real", "skip_thought_signature_validator"} {
-+		wire, err := encodePart(parts[index])
++		wire, err := encodePartWithNames(parts[index], nil)
 +		if err != nil {
 +			t.Fatal(err)
 +		}
@@ -206,7 +206,7 @@ index 0000000..3c5c8f9
 +		if parts[index].FunctionCall.ID != id {
 +			t.Fatalf("part %d ID = %q, want %q", index, parts[index].FunctionCall.ID, id)
 +		}
-+		wire, err := encodePart(parts[index])
++		wire, err := encodePartWithNames(parts[index], nil)
 +		if err != nil {
 +			t.Fatal(err)
 +		}
