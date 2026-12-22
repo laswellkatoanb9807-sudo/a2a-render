@@ -3,9 +3,20 @@
 # 用法: bash verify-remote.sh https://a2a-xxxx.onrender.com
 set -uo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ENV_FILE="${WORK_ENV_FILE:-$SCRIPT_DIR/../../credentials/work.env}"
+PROXY_API_KEY="${PROXY_API_KEY:-${A2A_PROXY_API_KEY:-}}"
+if [ -z "${PROXY_API_KEY:-}" ] && [ -f "$ENV_FILE" ]; then
+  for _k in PROXY_API_KEY A2A_PROXY_API_KEY; do
+    _v="$(grep -m1 "^${_k}=" "$ENV_FILE" | cut -d= -f2- || true)"
+    if [ -n "$_v" ]; then PROXY_API_KEY="$_v"; break; fi
+  done
+  unset _k _v
+fi
+
 BASE="${1:?用法: bash verify-remote.sh <base-url>}"
 BASE="${BASE%/}"
-KEY="${PROXY_API_KEY:?请先 export PROXY_API_KEY=... （密钥绝不入仓库）}"
+KEY="${PROXY_API_KEY:?请先通过 op-proj 注入 A2A_PROXY_API_KEY，或设置 PROXY_API_KEY}"
 MODEL="gemini-flash-lite-latest"
 PASS=0; FAIL=0
 ok()   { echo "  ✅ $1"; PASS=$((PASS+1)); }
